@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Generador Zebra - Arcor v5.5</title>
+    <title>Generador Zebra - Arcor v6.0</title>
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" href="https://images.icon-icons.com/1446/PNG/512/22229zebra_98835.png">
     <link rel="apple-touch-icon" href="https://images.icon-icons.com/1446/PNG/512/22229zebra_98835.png">
@@ -115,7 +115,7 @@
                 </div>
             </div>
 
-            <footer>Hecho por Facu · v5.5</footer>
+            <footer>Hecho por Facu · v6.0</footer>
         </aside>
 
         <!-- COLUMNA DERECHA: Tabs + contenido -->
@@ -162,7 +162,71 @@
                     </div>
 
                     <label>CONTENIDO DE LA ETIQUETA</label>
-                    <textarea id="textoEtiqueta" placeholder="ESCRIBA AQUÍ..." oninput="validar()"></textarea>
+
+                    <div class="modo-editor-row">
+                        <label class="checkbox-item modo-gfa-check">
+                            <input type="checkbox" id="chkModoGFA" checked onchange="actualizarModoEditor()">
+                            Modo GFA (formato de texto)
+                        </label>
+                        <small id="modoEditorInfo" class="modo-editor-info"></small>
+                    </div>
+
+                    <div class="editor-toolbar" id="editorToolbar">
+                        <div class="toolbar-group">
+                            <button type="button" class="toolbar-btn" id="btnBold" title="Negrita"
+                                onmousedown="event.preventDefault()" onclick="aplicarFormato('bold')"><b>N</b></button>
+                            <button type="button" class="toolbar-btn" id="btnItalic" title="Cursiva"
+                                onmousedown="event.preventDefault()" onclick="aplicarFormato('italic')"><i>K</i></button>
+                            <button type="button" class="toolbar-btn" id="btnUnderline" title="Subrayado"
+                                onmousedown="event.preventDefault()" onclick="aplicarFormato('underline')"><u>S</u></button>
+                        </div>
+
+                        <div class="toolbar-divider"></div>
+
+                        <div class="toolbar-group">
+                            <select id="selectFuente" class="toolbar-select" title="Tipo de fuente"
+                                onmousedown="guardarSeleccionEditor()" onchange="aplicarFuente()">
+                                <option value="sans" selected>Sans Serif</option>
+                                <option value="serif">Georgia</option>
+                            </select>
+                        </div>
+
+                        <div class="toolbar-divider"></div>
+
+                        <div class="toolbar-group">
+                            <button type="button" class="toolbar-btn" id="btnFontDec" title="Reducir tamaño de la selección"
+                                onmousedown="event.preventDefault()" onclick="cambiarTamanoFuente(-1)">A⁻</button>
+                            <input type="number" id="inputTamanoFuente" class="toolbar-input-size"
+                                min="14" max="400" step="2" title="Tamaño de fuente (dots de impresión)"
+                                onchange="establecerTamanoFuenteDesdeInput()">
+                            <button type="button" class="toolbar-btn" id="btnFontInc" title="Aumentar tamaño de la selección"
+                                onmousedown="event.preventDefault()" onclick="cambiarTamanoFuente(1)">A⁺</button>
+                        </div>
+
+                        <div class="toolbar-divider"></div>
+
+                        <div class="toolbar-group">
+                            <button type="button" class="toolbar-btn" id="btnAlignLeft" title="Alinear a la izquierda"
+                                onmousedown="event.preventDefault()" onclick="aplicarAlineacion('left')">
+                                <svg viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="M3 5h18v2H3zm0 6h12v2H3zm0 6h18v2H3z"/></svg>
+                            </button>
+                            <button type="button" class="toolbar-btn" id="btnAlignCenter" title="Centrar"
+                                onmousedown="event.preventDefault()" onclick="aplicarAlineacion('center')">
+                                <svg viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="M3 5h18v2H3zm4 6h10v2H7zm-4 6h18v2H3z"/></svg>
+                            </button>
+                            <button type="button" class="toolbar-btn" id="btnAlignRight" title="Alinear a la derecha"
+                                onmousedown="event.preventDefault()" onclick="aplicarAlineacion('right')">
+                                <svg viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="M3 5h18v2H3zm6 6h12v2H9zm-6 6h18v2H3z"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="textoEtiqueta" class="editor-etiqueta" contenteditable="true"
+                        data-placeholder="ESCRIBA AQUÍ..."
+                        oninput="validar()"
+                        onkeydown="manejarKeydownEditor(event)"
+                        onmouseup="guardarSeleccionEditor(); actualizarEstadoBotones()"
+                        onkeyup="guardarSeleccionEditor(); actualizarEstadoBotones()"></div>
                     <div id="statusEtiqueta"></div>
                     
                     <!-- Vista Previa en Tiempo Real -->
@@ -175,6 +239,7 @@
                             <div id="previewInlineSpinner" class="preview-spinner hidden" aria-hidden="true"></div>
                             <div id="previewInlinePlaceholder" class="preview-placeholder hidden"></div>
                             <img id="labelaryImageInline" src="" alt="Cargando etiqueta..." class="hidden">
+                            <canvas id="previewInlineCanvas" class="hidden"></canvas>
                         </div>
                     </div>
                 </div>

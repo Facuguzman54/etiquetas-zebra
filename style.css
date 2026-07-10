@@ -279,6 +279,174 @@ textarea {
     font-weight: bold;
 }
 
+/* ==========================================================================
+   SELECTOR DE MODO GFA / ZPL
+   ========================================================================== */
+.modo-editor-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+}
+
+.modo-gfa-check {
+    justify-content: flex-start;
+    white-space: normal;
+}
+
+.modo-editor-info {
+    color: var(--disabled-text);
+    font-size: 0.68rem;
+    font-style: italic;
+}
+
+.editor-toolbar.toolbar-disabled {
+    opacity: 0.55;
+}
+
+.toolbar-btn:disabled,
+.toolbar-select:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.toolbar-btn:disabled:hover {
+    border-color: var(--border);
+    color: var(--text-main);
+}
+
+/* ==========================================================================
+   EDITOR DE TEXTO ENRIQUECIDO (negrita / cursiva / subrayado / fuente / alineación)
+   ========================================================================== */
+.editor-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    background: var(--bg-section);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    padding: 6px 8px;
+    border-bottom: none;
+}
+
+.toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.toolbar-divider {
+    width: 1px;
+    height: 20px;
+    background: var(--border);
+    margin: 0 2px;
+}
+
+.toolbar-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-input);
+    color: var(--text-main);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+#btnFontDec, #btnFontInc {
+    width: 34px;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.toolbar-input-size {
+    width: 52px;
+    height: 30px;
+    padding: 0 2px;
+    text-align: center;
+    background: var(--bg-input);
+    color: var(--text-main);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 0.78rem;
+    margin-bottom: 0;
+    transition: border-color 0.15s;
+}
+
+.toolbar-input-size:focus {
+    border-color: var(--primary);
+    outline: none;
+}
+
+.toolbar-input-size:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.toolbar-btn:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.toolbar-btn.active {
+    background: var(--primary-light);
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.toolbar-select {
+    width: auto;
+    padding: 5px 8px;
+    font-size: 0.78rem;
+    height: 30px;
+    margin-bottom: 0;
+}
+
+.editor-etiqueta {
+    width: 100%;
+    min-height: 100px;
+    max-height: 260px;
+    overflow-y: auto;
+    resize: vertical;
+    padding: 9px 11px;
+    background: var(--bg-input);
+    color: var(--text-main);
+    border: 1.5px solid var(--border);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+    font-size: 0.9rem;
+    font-family: 'Arial', 'Helvetica', sans-serif;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.editor-etiqueta:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(0,86,179,0.12);
+}
+
+.editor-etiqueta:empty:before,
+.editor-etiqueta:has(> br:only-child):before {
+    content: attr(data-placeholder);
+    color: var(--disabled-text);
+    pointer-events: none;
+}
+
+.editor-etiqueta.editor-una-linea {
+    white-space: nowrap;
+    overflow-x: auto;
+}
+
+.editor-etiqueta div, .editor-etiqueta p {
+    margin: 0;
+}
+
 .row { display: flex; gap: 10px; }
 .row div { flex: 1; }
 
@@ -1084,4 +1252,16 @@ footer {
     display: block;
     border-radius: 4px;
     object-fit: contain;
+}
+
+#previewInlineCanvas {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    background: white;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    display: block;
+    border-radius: 4px;
+    image-rendering: crisp-edges;
 }

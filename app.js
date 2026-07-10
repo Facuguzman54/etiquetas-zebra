@@ -17,6 +17,13 @@ let historial = JSON.parse(localStorage.getItem('historial')) || [];
 let modoActual = 'tabEtiquetaLibre';
 let imagenActual = null;
 
+// Fuentes disponibles para el editor de la etiqueta
+const FUENTES_ETIQUETA = {
+    sans:  'Arial, Helvetica, sans-serif',
+    serif: 'Georgia, "Times New Roman", serif'
+};
+let seleccionEditorGuardada = null;
+
 // Estado de control de impresora
 let printerState = {
     isPaused: false,
@@ -138,6 +145,19 @@ window.onload = async () => {
     }
     
     initDropZone();
+    actualizarModoEditor();
+    actualizarTamanoBaseEditor();
+    const inputTamInicial = document.getElementById('inputTamanoFuente');
+    if (inputTamInicial) inputTamInicial.value = parseInt(document.getElementById('tamano').value) || 100;
+
+    // Al perder el foco, si el editor quedó totalmente vacío, limpiamos residuos (ej. <br> sueltos)
+    const editorTexto = document.getElementById('textoEtiqueta');
+    if (editorTexto) {
+        editorTexto.addEventListener('blur', () => {
+            if (editorTexto.innerText.trim() === '') editorTexto.innerHTML = '';
+        });
+    }
+
     validar();
 };
 
@@ -255,47 +275,64 @@ function validarSeguridad() {
 }
 
 function aplicarReglasTextoEtiquetaLibre() {
-    const textarea = document.getElementById('textoEtiqueta');
+    const editor = document.getElementById('textoEtiqueta');
     const size = parseInt(document.getElementById('tamano').value);
-    if (!textarea) return;
+    if (!editor) return;
 
     if (size === 210) {
         // Extra Grande: una sola linea de hasta 15 caracteres.
-        textarea.value = textarea.value.replace(/[\r\n]+/g, ' ');
-        textarea.maxLength = 15;
+        // El bloqueo de Enter se hace en manejarKeydownEditor(); acá solo
+        // sanitizamos casos como pegado de texto con saltos de línea o exceso de largo.
+        editor.classList.add('editor-una-linea');
+        const tieneSaltos = /[\r\n]/.test(editor.innerText);
+        const excedeLargo = editor.innerText.length > 15;
+        if (tieneSaltos || excedeLargo) {
+            let texto = editor.innerText.replace(/[\r\n]+/g, ' ').slice(0, 15);
+            editor.innerText = texto; // en este caso límite se pierde el formato del sobrante
+        }
     } else {
-        textarea.removeAttribute('maxlength');
+        editor.classList.remove('editor-una-linea');
     }
 }
 
 function actualizarFeedbackEtiquetaLibre() {
-    const textarea = document.getElementById('textoEtiqueta');
+    const editor = document.getElementById('textoEtiqueta');
     const statusEtiqueta = document.getElementById('statusEtiqueta');
-    if (!textarea || !statusEtiqueta) return;
+    if (!editor || !statusEtiqueta) return;
 
     if (modoActual !== 'tabEtiquetaLibre') {
         statusEtiqueta.innerText = '';
-        textarea.style.borderColor = 'var(--border-color)';
+        editor.style.borderColor = 'var(--border)';
         return;
     }
 
     const size = parseInt(document.getElementById('tamano').value);
+    actualizarTamanoBaseEditor();
+
     if (size === 210) {
-        const largo = textarea.value.length;
+        const largo = editor.innerText.length;
         const llegoLimite = largo >= 15;
-        textarea.placeholder = 'EXTRA GRANDE: UNA LINEA, MAX 15';
+        editor.setAttribute('data-placeholder', 'EXTRA GRANDE: UNA LINEA, MAX 15');
         statusEtiqueta.innerText = llegoLimite
             ? 'Limite alcanzado: 15 caracteres en Extra Grande.'
             : `Extra Grande: ${largo}/15 caracteres (sin saltos de linea).`;
         statusEtiqueta.style.color = llegoLimite ? 'var(--error-color)' : 'var(--text-label)';
-        textarea.style.borderColor = llegoLimite ? 'var(--error-color)' : 'var(--border-color)';
+        editor.style.borderColor = llegoLimite ? 'var(--error-color)' : 'var(--border)';
         return;
     }
 
-    textarea.placeholder = 'ESCRIBA AQUI...';
-    statusEtiqueta.innerText = 'Saltos de linea permitidos.';
+    editor.setAttribute('data-placeholder', 'ESCRIBA AQUÍ...');
+    statusEtiqueta.innerText = 'Saltos de línea permitidos. Seleccioná texto para aplicar negrita, cursiva, subrayado, fuente o alineación.';
     statusEtiqueta.style.color = 'var(--text-label)';
-    textarea.style.borderColor = 'var(--border-color)';
+    editor.style.borderColor = 'var(--border)';
+}
+
+/* Bloquea Enter cuando el tamaño es "Extra Grande" (una sola línea permitida) */
+function manejarKeydownEditor(evt) {
+    const size = parseInt(document.getElementById('tamano').value);
+    if (size === 210 && evt.key === 'Enter') {
+        evt.preventDefault();
+    }
 }
 
 function validar() {
@@ -308,7 +345,7 @@ function validar() {
     if (modoActual === 'tabEtiquetaLibre') {
         aplicarReglasTextoEtiquetaLibre();
         actualizarFeedbackEtiquetaLibre();
-        const texto = document.getElementById('textoEtiqueta').value.trim();
+        const texto = document.getElementById('textoEtiqueta').innerText.trim();
         if (!texto) {
             btnImprimir.disabled = true;
             btnImprimir.innerText = 'INGRESE CONTENIDO';
@@ -380,11 +417,612 @@ function toggleDarkMode() {
 }
 
 /* ==========================================================================
+   TOOLBAR DEL EDITOR: negrita / cursiva / subrayado / fuente / alineación
+   ========================================================================== */
+function guardarSeleccionEditor() {
+    const editor = document.getElementById('textoEtiqueta');
+    const sel = window.getSelection();
+    if (sel.rangeCount > 0 && editor.contains(sel.anchorNode)) {
+        seleccionEditorGuardada = sel.getRangeAt(0).cloneRange();
+    }
+}
+
+function restaurarSeleccionEditor() {
+    if (!seleccionEditorGuardada) return;
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(seleccionEditorGuardada);
+}
+
+function aplicarFormato(comando) {
+    const editor = document.getElementById('textoEtiqueta');
+    editor.focus();
+    document.execCommand(comando, false, null);
+    actualizarEstadoBotones();
+    validar();
+}
+
+function aplicarAlineacion(direccion) {
+    const editor = document.getElementById('textoEtiqueta');
+    editor.focus();
+    const comando = direccion === 'left' ? 'justifyLeft' : (direccion === 'right' ? 'justifyRight' : 'justifyCenter');
+    document.execCommand(comando, false, null);
+    actualizarEstadoBotones();
+    validar();
+}
+
+function aplicarFuente() {
+    const editor = document.getElementById('textoEtiqueta');
+    const select = document.getElementById('selectFuente');
+    const fuente = FUENTES_ETIQUETA[select.value] || FUENTES_ETIQUETA.sans;
+
+    editor.focus();
+    restaurarSeleccionEditor();
+
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) {
+        // Aplica la fuente solo a la parte seleccionada
+        document.execCommand('fontName', false, fuente);
+    } else {
+        // Sin selección: cambia la fuente predeterminada de todo el editor
+        editor.style.fontFamily = fuente;
+    }
+    validar();
+}
+
+/* Tamaño de fuente (en "dots" de impresión, el mismo dominio que usa el
+   resto del sistema para armar el ZPL/bitmap) para una selección de texto,
+   independiente del tamaño general de la etiqueta. Sube/baja de a
+   PASO_FUENTE_TEXTO dots por click.
+
+   OJO: el tamaño real de impresión (60–210+ dots) es mucho más grande que
+   cualquier fuente razonable para escribir en pantalla. Por eso el valor
+   real se guarda aparte (en data-print-size) y en pantalla se muestra
+   escalado por ESCALA_EDITOR_FUENTE, proporcional al tamaño base de la
+   etiqueta — así un texto "más grande" se ve más grande en el editor sin
+   ocupar todo el cuadro de texto. */
+const PASO_FUENTE_TEXTO = 6;
+const FUENTE_TEXTO_MIN = 14;
+const FUENTE_TEXTO_MAX = 400;
+const ESCALA_EDITOR_FUENTE = 0.2;
+
+function tamanoVisualDesdeImpresion(printPx) {
+    return Math.max(9, Math.round(printPx * ESCALA_EDITOR_FUENTE));
+}
+
+/* Ajusta el tamaño de fuente BASE del editor (el que se usa cuando no hay
+   ningún span con tamaño propio) para que sea proporcional al tamaño de
+   etiqueta elegido, en vez de un tamaño fijo sin relación con la impresión. */
+function actualizarTamanoBaseEditor() {
+    const editor = document.getElementById('textoEtiqueta');
+    if (!editor) return;
+    const tamanoBase = parseInt(document.getElementById('tamano').value) || 100;
+    editor.style.fontSize = `${tamanoVisualDesdeImpresion(tamanoBase)}px`;
+}
+
+function obtenerTamanoFuenteEnCursor() {
+    const editor = document.getElementById('textoEtiqueta');
+    const tamanoBase = parseInt(document.getElementById('tamano').value) || 100;
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return tamanoBase;
+
+    let nodo = sel.getRangeAt(0).startContainer;
+    if (nodo.nodeType === Node.TEXT_NODE) nodo = nodo.parentElement;
+
+    while (nodo && nodo !== editor) {
+        if (nodo.dataset && nodo.dataset.printSize) {
+            const px = parseFloat(nodo.dataset.printSize);
+            if (!isNaN(px)) return px;
+        }
+        nodo = nodo.parentElement;
+    }
+    return tamanoBase;
+}
+
+/* Envuelve el contenido actualmente seleccionado dentro del editor en un
+   <span> propio (preservando negrita/cursiva/subrayado internos), sin
+   depender de execCommand('fontSize'): ese truco crea etiquetas <font
+   size="7"> con un tamaño gigante por defecto del navegador que a veces no
+   se reemplazaban a tiempo, causando texto desproporcionadamente grande.
+   Además, deja la selección apuntando al span recién creado para poder
+   seguir aplicando cambios sin volver a seleccionar el texto. */
+function envolverSeleccionEnSpan(editor, aplicarEstilo) {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
+
+    const range = sel.getRangeAt(0);
+    if (!editor.contains(range.commonAncestorContainer)) return null;
+
+    const span = document.createElement('span');
+    aplicarEstilo(span);
+
+    try {
+        const contenido = range.extractContents();
+        span.appendChild(contenido);
+        range.insertNode(span);
+    } catch (e) {
+        return null;
+    }
+
+    const nuevoRango = document.createRange();
+    nuevoRango.selectNodeContents(span);
+    sel.removeAllRanges();
+    sel.addRange(nuevoRango);
+
+    return span;
+}
+
+/* True si la selección actual coincide EXACTAMENTE con un <span> que
+   nosotros mismos creamos solo para controlar el tamaño de fuente (así, al
+   clickear A+/A− varias veces seguidas sobre lo mismo, reutilizamos ese
+   span en vez de ir anidando uno nuevo dentro de otro en cada click). */
+function obtenerSpanDeTamanoSeleccionado(editor, range) {
+    let nodo = range.commonAncestorContainer;
+    if (nodo.nodeType === Node.TEXT_NODE) nodo = nodo.parentElement;
+    if (!nodo || nodo === editor || nodo.tagName !== 'SPAN') return null;
+    if (!nodo.dataset || !nodo.dataset.printSize) return null;
+
+    return range.toString() === nodo.textContent ? nodo : null;
+}
+
+/* Aplica el tamaño de impresión (en dots) a un span: guarda el valor real
+   en data-print-size (usado al armar el bitmap) y muestra en pantalla la
+   versión escalada, proporcional al resto del editor. */
+function aplicarTamanoImpresionASpan(span, printPx) {
+    span.dataset.printSize = printPx;
+    span.style.fontSize = `${tamanoVisualDesdeImpresion(printPx)}px`;
+}
+
+/* Aplica un tamaño de impresión (dots) a la selección actual, reutilizando
+   un span existente si corresponde. Devuelve true si se pudo aplicar. */
+function aplicarTamanoATextoSeleccionado(nuevo) {
+    const editor = document.getElementById('textoEtiqueta');
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return false;
+
+    const range = sel.getRangeAt(0);
+    const spanExistente = obtenerSpanDeTamanoSeleccionado(editor, range);
+    if (spanExistente) {
+        aplicarTamanoImpresionASpan(spanExistente, nuevo);
+        const nuevoRango = document.createRange();
+        nuevoRango.selectNodeContents(spanExistente);
+        sel.removeAllRanges();
+        sel.addRange(nuevoRango);
+    } else {
+        envolverSeleccionEnSpan(editor, (span) => aplicarTamanoImpresionASpan(span, nuevo));
+    }
+    return true;
+}
+
+/* Cuando NO hay texto seleccionado, prepara un punto de inserción con el
+   tamaño elegido para que lo próximo que el usuario escriba salga con ese
+   tamaño (igual que al elegir un tamaño en Word/Google Docs antes de
+   escribir). Usa un span con un caracter invisible (ancho cero) adentro,
+   truco estándar para "recordar" un estilo de escritura en contenteditable. */
+function establecerTamanoDeEscrituraActual(nuevo) {
+    const editor = document.getElementById('textoEtiqueta');
+    const sel = window.getSelection();
+
+    let range;
+    if (sel && sel.rangeCount > 0 && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+        range = sel.getRangeAt(0);
+        range.collapse(true);
+    } else {
+        // No había un cursor válido dentro del editor: lo colocamos al final.
+        range = document.createRange();
+        range.selectNodeContents(editor);
+        range.collapse(false);
+    }
+
+    const span = document.createElement('span');
+    aplicarTamanoImpresionASpan(span, nuevo);
+    span.appendChild(document.createTextNode('\u200B'));
+    range.insertNode(span);
+
+    // Deja el cursor DESPUÉS del marcador invisible, todavía adentro del
+    // span, para que lo próximo que se tipee se agregue ahí con ese tamaño.
+    const nuevoRango = document.createRange();
+    nuevoRango.setStart(span.firstChild, 1);
+    nuevoRango.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(nuevoRango);
+}
+
+function cambiarTamanoFuente(direccion) {
+    const editor = document.getElementById('textoEtiqueta');
+    editor.focus();
+
+    const sel = window.getSelection();
+    const actual = obtenerTamanoFuenteEnCursor();
+    const nuevo = Math.min(FUENTE_TEXTO_MAX, Math.max(FUENTE_TEXTO_MIN, actual + direccion * PASO_FUENTE_TEXTO));
+
+    if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+        aplicarTamanoATextoSeleccionado(nuevo);
+    } else {
+        establecerTamanoDeEscrituraActual(nuevo);
+    }
+
+    actualizarEstadoBotones();
+    validar();
+}
+
+/* Aplica el valor tipeado en el input numérico del toolbar: si hay texto
+   seleccionado, se lo aplica; si no, queda "armado" para lo próximo que se
+   escriba (usa la última selección/posición de cursor guardada, ya que al
+   hacer click en el input se pierde el foco del editor). */
+function establecerTamanoFuenteDesdeInput() {
+    const editor = document.getElementById('textoEtiqueta');
+    const input = document.getElementById('inputTamanoFuente');
+
+    let nuevo = parseInt(input.value);
+    if (isNaN(nuevo)) nuevo = parseInt(document.getElementById('tamano').value) || 100;
+    nuevo = Math.min(FUENTE_TEXTO_MAX, Math.max(FUENTE_TEXTO_MIN, nuevo));
+    input.value = nuevo;
+
+    editor.focus();
+    restaurarSeleccionEditor();
+
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+        aplicarTamanoATextoSeleccionado(nuevo);
+    } else {
+        establecerTamanoDeEscrituraActual(nuevo);
+    }
+
+    actualizarEstadoBotones();
+    validar();
+}
+
+function actualizarEstadoBotones() {
+    const marcar = (id, activo) => {
+        const btn = document.getElementById(id);
+        if (btn) btn.classList.toggle('active', !!activo);
+    };
+    try {
+        marcar('btnBold', document.queryCommandState('bold'));
+        marcar('btnItalic', document.queryCommandState('italic'));
+        marcar('btnUnderline', document.queryCommandState('underline'));
+        const izq = document.queryCommandState('justifyLeft');
+        const der = document.queryCommandState('justifyRight');
+        marcar('btnAlignLeft', izq);
+        marcar('btnAlignRight', der);
+        marcar('btnAlignCenter', !izq && !der);
+    } catch (e) {
+        // queryCommandState puede fallar si el editor no tiene el foco
+    }
+
+    // Muestra en tiempo real el tamaño de fuente del punto donde está el
+    // cursor o de la selección actual (sin pisar lo que el usuario esté
+    // tipeando a mano en el input).
+    const inputTam = document.getElementById('inputTamanoFuente');
+    if (inputTam && document.activeElement !== inputTam) {
+        inputTam.value = Math.round(obtenerTamanoFuenteEnCursor());
+    }
+}
+
+/* Alterna entre "Modo GFA" (editor con formato: negrita/cursiva/subrayado/fuente/alineación,
+   se imprime como imagen) y "Modo ZPL" (texto plano nativo del comando ^A0, sin formato). */
+function actualizarModoEditor() {
+    const usarGFA = document.getElementById('chkModoGFA').checked;
+    const toolbar = document.getElementById('editorToolbar');
+    const info = document.getElementById('modoEditorInfo');
+
+    toolbar.classList.toggle('toolbar-disabled', !usarGFA);
+    toolbar.querySelectorAll('.toolbar-btn, .toolbar-select, .toolbar-input-size').forEach(el => {
+        el.disabled = !usarGFA;
+    });
+
+    if (info) {
+        info.innerText = usarGFA
+            ? '(se imprime como imagen, respeta el formato aplicado)'
+            : '(texto plano, sin formato — más liviano y compatible)';
+    }
+
+    validar();
+}
+
+/* ==========================================================================
+   RENDERIZADO DEL EDITOR ENRIQUECIDO A BITMAP (para incrustar como ^GFA en el ZPL)
+   ========================================================================== */
+
+/* Recorre el DOM del editor y devuelve una lista plana de "runs" de texto
+   con su estilo (negrita/cursiva/subrayado/fuente) y la alineación heredada
+   del párrafo/línea al que pertenecen. */
+function extraerRunsDelEditor(editor) {
+    const runs = [];
+    let esPrimerNodo = true;
+
+    function alineacionDe(el) {
+        const ta = el.style && el.style.textAlign;
+        return (ta === 'left' || ta === 'center' || ta === 'right') ? ta : null;
+    }
+
+    function recorrer(nodo, estilo, align) {
+        nodo.childNodes.forEach(hijo => {
+            if (hijo.nodeType === Node.TEXT_NODE) {
+                if (hijo.textContent !== '') {
+                    runs.push({ texto: hijo.textContent, bold: estilo.bold, italic: estilo.italic, underline: estilo.underline, font: estilo.font, fontSize: estilo.fontSize, align, nuevoParrafo: false });
+                }
+                return;
+            }
+            if (hijo.nodeType !== Node.ELEMENT_NODE) return;
+
+            const tag = hijo.tagName.toLowerCase();
+            if (tag === 'br') {
+                runs.push({ texto: '', bold: false, italic: false, underline: false, font: estilo.font, fontSize: estilo.fontSize, align, nuevoParrafo: true });
+                return;
+            }
+
+            const esBloque = (tag === 'div' || tag === 'p');
+            const alignHijo = alineacionDe(hijo) || align;
+            // El tamaño REAL de impresión se guarda en data-print-size (ver
+            // cambiarTamanoFuente); el style.fontSize es solo la versión
+            // escalada para que se vea proporcional en pantalla.
+            const fontSizeReal = hijo.dataset && hijo.dataset.printSize ? parseFloat(hijo.dataset.printSize) : null;
+            const estiloHijo = {
+                bold: estilo.bold || tag === 'b' || tag === 'strong' || (hijo.style && (hijo.style.fontWeight === 'bold' || parseInt(hijo.style.fontWeight) >= 600)),
+                italic: estilo.italic || tag === 'i' || tag === 'em' || (hijo.style && hijo.style.fontStyle === 'italic'),
+                underline: estilo.underline || tag === 'u' || (hijo.style && hijo.style.textDecorationLine && hijo.style.textDecorationLine.includes('underline')) || (hijo.style && hijo.style.textDecoration && hijo.style.textDecoration.includes('underline')),
+                font: (tag === 'font' && hijo.getAttribute('face')) ? hijo.getAttribute('face') : ((hijo.style && hijo.style.fontFamily) ? hijo.style.fontFamily : estilo.font),
+                fontSize: (fontSizeReal && !isNaN(fontSizeReal)) ? fontSizeReal : estilo.fontSize
+            };
+
+            if (esBloque && runs.length > 0 && !esPrimerNodo) {
+                runs.push({ texto: '', bold: false, italic: false, underline: false, font: estiloHijo.font, fontSize: estiloHijo.fontSize, align: alignHijo, nuevoParrafo: true });
+            }
+            esPrimerNodo = false;
+            recorrer(hijo, estiloHijo, alignHijo);
+        });
+    }
+
+    const alignRaiz = alineacionDe(editor) || 'center';
+    recorrer(editor, { bold: false, italic: false, underline: false, font: editor.style.fontFamily || FUENTES_ETIQUETA.sans, fontSize: null }, alignRaiz);
+    return runs;
+}
+
+/* Agrupa los runs planos en párrafos (líneas lógicas) según los cortes marcados */
+function agruparEnParrafos(runs) {
+    const parrafos = [];
+    let actual = { align: null, runs: [] };
+    runs.forEach(r => {
+        if (r.nuevoParrafo) {
+            parrafos.push(actual);
+            actual = { align: r.align, runs: [] };
+            return;
+        }
+        if (actual.align === null) actual.align = r.align;
+        actual.runs.push(r);
+    });
+    parrafos.push(actual);
+    return parrafos.length ? parrafos : [{ align: 'center', runs: [] }];
+}
+
+function construirFontCSS(estilo, size, fuentePorDefecto) {
+    const familia = estilo.font || fuentePorDefecto;
+    const tam = (estilo.fontSize && estilo.fontSize > 0) ? estilo.fontSize : size;
+    const partes = [];
+    if (estilo.italic) partes.push('italic');
+    if (estilo.bold) partes.push('bold');
+    partes.push(`${tam}px`);
+    partes.push(familia);
+    return partes.join(' ');
+}
+
+/* Envuelve (word-wrap) un párrafo en varias líneas de acuerdo al ancho máximo disponible.
+   A diferencia del modo ZPL nativo (que sí fuerza mayúsculas), en modo GFA el
+   texto se imprime tal cual lo escribió el usuario, respetando mayúsculas/minúsculas. */
+function envolverParrafo(ctx, parrafo, maxWidth, size, fuentePorDefecto) {
+    const tokens = [];
+    parrafo.runs.forEach(run => {
+        // \u200B es el marcador invisible que usamos para "recordar" el tamaño
+        // elegido mientras se escribe sin selección; no debe imprimirse.
+        const texto = (run.texto || '').replace(/\u200B/g, '');
+        texto.split(/(\s+)/).filter(p => p !== '').forEach(parte => {
+            tokens.push({ texto: parte, bold: run.bold, italic: run.italic, underline: run.underline, font: run.font, fontSize: run.fontSize });
+        });
+    });
+
+    const lineas = [];
+    let lineaActual = [];
+    let anchoActual = 0;
+
+    tokens.forEach(tok => {
+        ctx.font = construirFontCSS(tok, size, fuentePorDefecto);
+        const ancho = ctx.measureText(tok.texto).width;
+        const esEspacio = /^\s+$/.test(tok.texto);
+
+        if (esEspacio) {
+            if (lineaActual.length === 0) return; // no iniciar línea con un espacio
+            if (anchoActual + ancho > maxWidth) {
+                lineas.push(lineaActual);
+                lineaActual = [];
+                anchoActual = 0;
+                return;
+            }
+            lineaActual.push(tok);
+            anchoActual += ancho;
+            return;
+        }
+
+        if (anchoActual + ancho > maxWidth && lineaActual.length > 0) {
+            lineas.push(lineaActual);
+            lineaActual = [];
+            anchoActual = 0;
+        }
+        lineaActual.push(tok);
+        anchoActual += ancho;
+    });
+    lineas.push(lineaActual);
+    return lineas;
+}
+
+/* Genera un canvas monocromo con el contenido del editor, respetando negrita,
+   cursiva, subrayado, fuente, tamaño y alineación de cada línea/párrafo. */
+function generarBitmapEtiqueta(editor, size, maxWidth, fuentePorDefecto) {
+    const runs = extraerRunsDelEditor(editor);
+    const parrafos = agruparEnParrafos(runs);
+
+    const canvasMedida = document.createElement('canvas');
+    const ctxMedida = canvasMedida.getContext('2d');
+
+    // Margen interno para que el texto alineado a izquierda/derecha no quede
+    // pegado al borde del bitmap ni se corte al imprimir (se vio recortada la
+    // primera letra en pruebas de impresión real, por eso el margen es generoso).
+    const paddingH = Math.max(18, Math.round(size * 0.16));
+    const anchoUtil = maxWidth - (paddingH * 2);
+
+    const lineasFinal = [];
+    parrafos.forEach(p => {
+        const alignParrafo = p.align || 'center';
+        envolverParrafo(ctxMedida, p, anchoUtil, size, fuentePorDefecto).forEach(l => {
+            // Cada línea usa como alto el tamaño de fuente más grande que contenga
+            // (puede haber texto con tamaño personalizado distinto al general).
+            const tamMax = l.reduce((m, tok) => Math.max(m, (tok.fontSize && tok.fontSize > 0) ? tok.fontSize : size), size);
+            lineasFinal.push({ tokens: l, align: alignParrafo, alto: Math.round(tamMax * 1.25) });
+        });
+    });
+
+    const alturaMinima = Math.round(size * 1.25);
+    const altoTotal = Math.max(alturaMinima, lineasFinal.reduce((acc, l) => acc + l.alto, 0));
+    const canvas = document.createElement('canvas');
+    canvas.width = maxWidth;
+    canvas.height = altoTotal;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000';
+    ctx.textBaseline = 'alphabetic';
+
+    let yCursor = 0;
+    lineasFinal.forEach(linea => {
+        let anchoLinea = 0;
+        linea.tokens.forEach(tok => {
+            ctx.font = construirFontCSS(tok, size, fuentePorDefecto);
+            anchoLinea += ctx.measureText(tok.texto).width;
+        });
+
+        let x;
+        if (linea.align === 'left') x = paddingH;
+        else if (linea.align === 'right') x = maxWidth - paddingH - anchoLinea;
+        else x = (maxWidth - anchoLinea) / 2;
+
+        const yBase = yCursor + Math.round(linea.alto * 0.82);
+
+        linea.tokens.forEach(tok => {
+            ctx.font = construirFontCSS(tok, size, fuentePorDefecto);
+            ctx.fillText(tok.texto, x, yBase);
+            // Refuerza levemente el trazo (stroke fino sobre el mismo texto) para
+            // que los bordes antialiaseados de trazos finos (letras chicas,
+            // cursivas, etc.) no queden tan claros que la binarización los
+            // termine descartando como "blanco" al imprimir.
+            const tamTokTrazo = (tok.fontSize && tok.fontSize > 0) ? tok.fontSize : size;
+            ctx.lineWidth = Math.max(0.6, tamTokTrazo * 0.02);
+            ctx.strokeStyle = '#000';
+            ctx.strokeText(tok.texto, x, yBase);
+            const anchoTok = ctx.measureText(tok.texto).width;
+            if (tok.underline && tok.texto.trim() !== '') {
+                const tamTok = (tok.fontSize && tok.fontSize > 0) ? tok.fontSize : size;
+                const grosor = Math.max(1, Math.round(tamTok * 0.05));
+                ctx.fillRect(x, yBase + Math.round(tamTok * 0.12), anchoTok, grosor);
+            }
+            x += anchoTok;
+        });
+
+        yCursor += linea.alto;
+    });
+
+    return canvas;
+}
+
+/* Rota un canvas 90° en sentido horario (usado para el modo Horizontal) */
+function rotarCanvas90(canvasOrigen) {
+    const w = canvasOrigen.width, h = canvasOrigen.height;
+    const destino = document.createElement('canvas');
+    destino.width = h;
+    destino.height = w;
+    const ctx = destino.getContext('2d');
+    // Al ser una rotación de exactamente 90°, cada pixel de origen mapea 1 a 1
+    // en el destino: desactivar el suavizado evita que el navegador interpole
+    // (difumine) los bordes del texto, lo que en modo Horizontal hacía que el
+    // texto se viera más clarito/entrecortado al imprimir.
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, destino.width, destino.height);
+    ctx.translate(destino.width, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(canvasOrigen, 0, 0);
+    return destino;
+}
+
+/* Umbral de binarización (0-255) para convertir el bitmap de texto a blanco y
+   negro puro. Se usa un valor generoso (bien por encima de la mitad) porque
+   los bordes antialiaseados de trazos finos quedan en tonos grises claros;
+   con un umbral bajo esos bordes se perdían (quedaban blancos) y el texto
+   se imprimía cortado/desvaído, sobre todo en fuentes chicas y en modo
+   Horizontal (que además pasa por una rotación adicional). */
+const UMBRAL_BINARIZACION_TEXTO = 190;
+
+/* Convierte un canvas monocromo (blanco/negro) al formato hexadecimal ^GFA de ZPL.
+   NO se usa ningún código de compresión de fila (ni "," ni ":"): en ZPL la
+   coma en realidad significa "rellenar el resto de la fila con blanco" (no
+   "repetir la fila anterior" como se había asumido antes), así que usarla
+   para filas que coincidían con la anterior pero NO estaban en blanco
+   terminaba borrando contenido real — esa era la causa de las franjas
+   blancas cortando el texto, sobre todo en modo Horizontal. Emitir siempre
+   la fila completa sin comprimir es más pesado en bytes pero 100% seguro. */
+function canvasAGFA(canvas) {
+    const ctx = canvas.getContext('2d');
+    const width = canvas.width, height = canvas.height;
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    const bytesPerRow = Math.ceil(width / 8);
+    let hexData = '';
+
+    for (let y = 0; y < height; y++) {
+        for (let bx = 0; bx < bytesPerRow; bx++) {
+            let byte = 0;
+            for (let bit = 0; bit < 8; bit++) {
+                const px = bx * 8 + bit;
+                if (px >= width) break;
+                const idx = (y * width + px) * 4;
+                const luma = pixels[idx] * 0.299 + pixels[idx + 1] * 0.587 + pixels[idx + 2] * 0.114;
+                if (luma < UMBRAL_BINARIZACION_TEXTO) byte |= (1 << (7 - bit));
+            }
+            hexData += byte.toString(16).padStart(2, '0').toUpperCase();
+        }
+    }
+
+    const totalBytes = bytesPerRow * height;
+    return { gfa: `^GFA,${totalBytes},${totalBytes},${bytesPerRow},${hexData}`, width, height };
+}
+
+/* Calcula el bitmap del texto principal y su posición (FO) dentro de la etiqueta.
+   Se usa tanto para generar el ZPL final como para el preview simulado, así
+   ambos quedan siempre consistentes entre sí. */
+function calcularBitmapYPosicionTexto(editorTexto, size, orient) {
+    const fuenteSel = document.getElementById('selectFuente');
+    const fuenteBase = FUENTES_ETIQUETA[fuenteSel ? fuenteSel.value : 'sans'] || FUENTES_ETIQUETA.sans;
+    const maxWidth = orient === 'V' ? 772 : 1180;
+
+    let bitmap = generarBitmapEtiqueta(editorTexto, size, maxWidth, fuenteBase);
+    if (orient !== 'V') bitmap = rotarCanvas90(bitmap);
+
+    let fx, fy;
+    if (orient === 'V') {
+        fx = 20;
+        fy = Math.max(0, Math.round(640 - bitmap.height / 2));
+    } else {
+        fy = 20;
+        fx = Math.max(0, Math.round(380 - bitmap.width / 2));
+    }
+    return { bitmap, fx, fy };
+}
+
+/* ==========================================================================
    GENERACIÓN DE CÓDIGO ZPL
    ========================================================================== */
 function generarZPL() {
     if (modoActual === 'tabEtiquetaLibre') {
-        const textoPrincipal = document.getElementById('textoEtiqueta').value.toUpperCase().trim();
+        const editorTexto = document.getElementById('textoEtiqueta');
         const size = parseInt(document.getElementById('tamano').value);
         const orient = document.getElementById('orientacion').value;
         const modoInvertido = document.getElementById('chkInversion').checked;
@@ -408,15 +1046,28 @@ function generarZPL() {
             }
         }
 
-        if (textoPrincipal) {
-            const nL = textoPrincipal.split('\n').length;
+        if (editorTexto && editorTexto.innerText.trim()) {
+            const usarGFA = document.getElementById('chkModoGFA').checked;
             const r = modoInvertido ? "^FR" : "";
-            if (orient === 'V') {
-                let pY = 640 - ((nL * size) / 2);
-                zpl += `^FO20,${pY}^A0N,${size},${size}^FB772,${nL},0,C${r}^FD${textoPrincipal.replace(/\n/g, '\\&')}^FS`;
+
+            if (usarGFA) {
+                // Modo GFA: el texto principal se renderiza como imagen (bitmap) para poder
+                // respetar negrita, cursiva, subrayado, fuente y alineación por selección.
+                const { bitmap, fx, fy } = calcularBitmapYPosicionTexto(editorTexto, size, orient);
+                const { gfa } = canvasAGFA(bitmap);
+                zpl += `^FO${fx},${fy}${r}${gfa}^FS`;
             } else {
-                let pX = 380 - ((nL * size) / 2);
-                zpl += `^FO${pX},20^A0R,${size},${size}^FB1180,${nL},0,C${r}^FD${textoPrincipal.replace(/\n/g, '\\&')}^FS`;
+                // Modo ZPL nativo: texto plano con el comando ^A0 (sin negrita/cursiva/
+                // subrayado/fuente/alineación personalizada, tal como antes).
+                const textoPlano = editorTexto.innerText.toUpperCase().trim();
+                const nL = textoPlano.split('\n').length;
+                if (orient === 'V') {
+                    let pY = 640 - ((nL * size) / 2);
+                    zpl += `^FO20,${pY}^A0N,${size},${size}^FB772,${nL},0,C${r}^FD${textoPlano.replace(/\n/g, '\\&')}^FS`;
+                } else {
+                    let pX = 380 - ((nL * size) / 2);
+                    zpl += `^FO${pX},20^A0R,${size},${size}^FB1180,${nL},0,C${r}^FD${textoPlano.replace(/\n/g, '\\&')}^FS`;
+                }
             }
         }
         return zpl + `^XZ`;
@@ -995,6 +1646,74 @@ async function regenerarGFAEscalado(escala, rotacion) {
     imgEl.src = imagenActual.src;
 }
 
+/* Dibuja un preview simulado 100% local (sin red) de la etiqueta en modo GFA:
+   fondo, encabezado (aproximado) y el bitmap del texto principal con su
+   formato real. No depende de Labelary, así que siempre funciona, incluso
+   con contenido grande que no entraría en una URL de preview clásica. */
+function dibujarPreviewInlineGFA(editorTexto, size, orient, modoInvertido) {
+    const canvas = document.getElementById('previewInlineCanvas');
+    canvas.width = ETIQ_W;
+    canvas.height = ETIQ_H;
+    const ctx = canvas.getContext('2d');
+
+    // Fondo de la etiqueta
+    ctx.fillStyle = modoInvertido ? '#000' : '#fff';
+    ctx.fillRect(0, 0, ETIQ_W, ETIQ_H);
+
+    const colorTexto = modoInvertido ? '#fff' : '#000';
+
+    // Encabezado (aproximación visual del mismo texto que arma generarZPL)
+    if (document.getElementById('chkEncabezado').checked) {
+        const val = document.getElementById('selectProducto').value;
+        if (val) {
+            const [cod, desc] = val.split('|');
+            const f = document.getElementById('fechaEtiqueta').value.split('-').reverse().join('/');
+            const txt = `${cod} ${desc} ${f}`;
+            ctx.fillStyle = colorTexto;
+            ctx.font = '28px Arial, Helvetica, sans-serif';
+            ctx.textBaseline = 'top';
+            ctx.textAlign = 'left';
+            if (orient === 'V') {
+                ctx.fillText(txt, 20, 20);
+            } else {
+                ctx.save();
+                ctx.translate(778, 20);
+                ctx.rotate(Math.PI / 2);
+                ctx.fillText(txt, 0, 0);
+                ctx.restore();
+            }
+        }
+    }
+
+    // Texto principal (bitmap con negrita/cursiva/subrayado/fuente/alineación)
+    if (editorTexto.innerText.trim()) {
+        const { bitmap, fx, fy } = calcularBitmapYPosicionTexto(editorTexto, size, orient);
+        if (modoInvertido) {
+            // Invierte blanco/negro del bitmap para simular el efecto de reversión (^FR)
+            const tmp = document.createElement('canvas');
+            tmp.width = bitmap.width;
+            tmp.height = bitmap.height;
+            const tctx = tmp.getContext('2d');
+            tctx.drawImage(bitmap, 0, 0);
+            const datos = tctx.getImageData(0, 0, tmp.width, tmp.height);
+            for (let i = 0; i < datos.data.length; i += 4) {
+                datos.data[i] = 255 - datos.data[i];
+                datos.data[i + 1] = 255 - datos.data[i + 1];
+                datos.data[i + 2] = 255 - datos.data[i + 2];
+            }
+            tctx.putImageData(datos, 0, 0);
+            ctx.drawImage(tmp, fx, fy);
+        } else {
+            ctx.drawImage(bitmap, fx, fy);
+        }
+    }
+
+    // Borde de recorte de la etiqueta
+    ctx.strokeStyle = '#cc0000';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(1, 1, ETIQ_W - 2, ETIQ_H - 2);
+}
+
 /* ==========================================================================
    ENVÍO A IMPRESIÓN Y PREVIEW
    ========================================================================== */
@@ -1075,28 +1794,52 @@ function cerrarPreview() {
 function mostrarPreviewInline(zpl) {
     const container = document.getElementById('previewInlineContainer');
     const img = document.getElementById('labelaryImageInline');
+    const canvas = document.getElementById('previewInlineCanvas');
     const spinner = document.getElementById('previewInlineSpinner');
     const placeholder = document.getElementById('previewInlinePlaceholder');
-    
-    // Verificar si el textarea está vacío (es la mejor forma de saber si hay contenido real)
-    const textoEtiqueta = document.getElementById('textoEtiqueta').value.trim();
+
+    const editorTexto = document.getElementById('textoEtiqueta');
+    const textoEtiqueta = editorTexto.innerText.trim();
 
     // Inicializar: ocultar todo excepto placeholder
     img.classList.add('hidden');
+    canvas.classList.add('hidden');
     spinner.classList.add('hidden');
     placeholder.classList.add('hidden');
 
     if (!textoEtiqueta) {
-        placeholder.innerText = 'Escribe contenido en el textarea para ver la vista previa aquí...';
+        placeholder.innerText = 'Escribe contenido en el editor para ver la vista previa aquí...';
         placeholder.style.color = 'var(--disabled-text)';
         placeholder.classList.remove('hidden');
         container.style.display = 'block';
         return;
     }
 
-    // Mostrar spinner mientras carga
-    spinner.classList.remove('hidden');
     container.style.display = 'block';
+    const usarGFA = document.getElementById('chkModoGFA').checked;
+
+    if (usarGFA) {
+        // Modo GFA: preview simulado 100% local. El ZPL con la imagen embebida
+        // suele ser demasiado largo para pasarlo por URL a Labelary (falla el
+        // preview clásico), así que dibujamos el mismo bitmap que se va a
+        // imprimir directamente en un canvas, igual que en modo Imagen.
+        try {
+            const size = parseInt(document.getElementById('tamano').value);
+            const orient = document.getElementById('orientacion').value;
+            const modoInvertido = document.getElementById('chkInversion').checked;
+            dibujarPreviewInlineGFA(editorTexto, size, orient, modoInvertido);
+            canvas.classList.remove('hidden');
+        } catch (e) {
+            placeholder.innerText = '⚠️ Error al generar la vista previa. Revisa el contenido.';
+            placeholder.style.color = 'var(--error-color)';
+            placeholder.classList.remove('hidden');
+        }
+        return;
+    }
+
+    // Modo ZPL nativo: texto plano, el payload es chico y el preview clásico
+    // vía Labelary funciona bien.
+    spinner.classList.remove('hidden');
 
     img.onload = () => {
         spinner.classList.add('hidden');
@@ -1119,10 +1862,12 @@ function mostrarPreviewInline(zpl) {
 function ocultarPreviewInline() {
     const container = document.getElementById('previewInlineContainer');
     const img = document.getElementById('labelaryImageInline');
-    
+    const canvas = document.getElementById('previewInlineCanvas');
+
     img.onload = null;
     img.onerror = null;
     img.src = "";
+    canvas.classList.add('hidden');
     container.style.display = 'none';
 }
 
@@ -1343,10 +2088,14 @@ async function imprimir() {
     }
 
     let textoHist = modoActual === 'tabEtiquetaLibre' ? 
-        document.getElementById('textoEtiqueta').value : 
+        document.getElementById('textoEtiqueta').innerText : 
         (modoActual === 'tabModoImagen' ? `IMAGEN: ${document.getElementById('imagenFile').value.split('\\').pop()}` :
         (modoActual === 'tabModoG8' ? `G8: ${document.getElementById('g8Item').value} | ${document.getElementById('g8Ubicacion').value}` :
         `IC: ${document.getElementById('icItem').value}`));
+
+    // Guardamos también el HTML con formato (negrita/cursiva/subrayado/fuente/alineación)
+    // para poder restaurarlo tal cual desde el historial.
+    const htmlHist = modoActual === 'tabEtiquetaLibre' ? document.getElementById('textoEtiqueta').innerHTML : null;
 
     const tipoHist = modoActual === 'tabEtiquetaLibre' ? 'ETIQUETA' : (modoActual === 'tabModoImagen' ? 'IMAGEN' : (modoActual === 'tabModoG8' ? 'G8' : 'IC'));
     const datosIC = modoActual === 'tabModoIC'
@@ -1359,7 +2108,7 @@ async function imprimir() {
         }
         : null;
 
-    guardarEnHistorial({ ip, texto: textoHist, tipo: tipoHist, datosIC });
+    guardarEnHistorial({ ip, texto: textoHist, html: htmlHist, tipo: tipoHist, datosIC });
 
     let zplFinal = generarZPL().replace('^XZ', `^PQ${copias}^XZ`);
     
@@ -1503,7 +2252,12 @@ function cargarDesdeHistorial(item) {
     }
 
     activarTabProgramaticamente('tabEtiquetaLibre');
-    document.getElementById('textoEtiqueta').value = item.texto;
+    const editor = document.getElementById('textoEtiqueta');
+    if (item.html) {
+        editor.innerHTML = item.html;
+    } else {
+        editor.innerText = item.texto;
+    }
     validar();
 }
 

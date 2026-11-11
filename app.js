@@ -76,6 +76,10 @@ function cambiarTab(evt, nombreTab) {
     validar();
 }
 
+function cerrarModalVersion() {
+    document.getElementById('modalAvisoVersion').classList.add('hidden');
+}
+
 /* ==========================================================================
    INICIALIZACIÓN Y CARGA DE DATOS
    ========================================================================== */

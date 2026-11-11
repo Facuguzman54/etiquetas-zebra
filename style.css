@@ -88,6 +88,9 @@ html, body {
 }
 
 .top-bar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     flex-shrink: 0;
 }
 
@@ -126,6 +129,27 @@ html, body {
 }
 
 .top-btn:hover { background: rgba(255,255,255,0.28); transform: none; box-shadow: none; }
+
+.top-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid rgba(255,255,255,0.35);
+    border-radius: var(--radius-sm);
+    background: rgba(255,255,255,0.15);
+    color: white;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background 0.15s;
+}
+
+.top-link:hover {
+    background: rgba(255,255,255,0.28);
+}
 
 /* ==========================================================================
    MAIN LAYOUT — 2 columns
@@ -830,6 +854,61 @@ button:disabled { opacity: 0.42; cursor: not-allowed; transform: none; box-shado
     box-shadow: 0 20px 50px rgba(0,0,0,0.35);
 }
 
+.version-notice-content {
+    max-width: 430px;
+}
+
+.version-notice-icon {
+    font-size: 2rem;
+    margin-bottom: 8px;
+}
+
+.version-notice-content h2 {
+    color: var(--primary);
+    margin-bottom: 12px;
+}
+
+.version-notice-content p {
+    color: var(--text-label);
+    line-height: 1.5;
+    margin-bottom: 20px;
+}
+
+.version-link,
+.bug-report-link {
+    display: block;
+    text-decoration: none;
+}
+
+.version-link {
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    background: var(--primary);
+    color: white;
+    font-weight: 700;
+    transition: background 0.15s;
+}
+
+.version-link:hover {
+    background: var(--primary-hover);
+}
+
+.bug-report-link {
+    margin: 14px 0 20px;
+    color: var(--primary);
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.bug-report-link:hover {
+    text-decoration: underline;
+}
+
+.version-close-btn {
+    width: 100%;
+    margin-top: 0;
+}
+
 /* ZPL Modal */
 .zpl-content {
     width: 96%;
@@ -1063,6 +1142,14 @@ footer {
    UTILITIES
    ========================================================================== */
 .hidden { display: none !important; }
+
+@media (max-width: 600px) {
+    .top-link {
+        max-width: 145px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
 
 /* ==========================================================================
     PRINTER CONTROL PANEL

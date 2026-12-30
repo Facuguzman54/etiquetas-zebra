@@ -76,14 +76,45 @@ function cambiarTab(evt, nombreTab) {
     validar();
 }
 
-function cerrarModalVersion() {
-    document.getElementById('modalAvisoVersion').classList.add('hidden');
+const URL_NUEVA_VERSION = "https://zebra-v7.vercel.app/";
+let contadorRedireccionVersion = null;
+
+function irANuevaVersion() {
+    if (contadorRedireccionVersion !== null) {
+        clearInterval(contadorRedireccionVersion);
+        contadorRedireccionVersion = null;
+    }
+    window.location.replace(URL_NUEVA_VERSION);
+}
+
+function iniciarContadorVersion(segundos = 5) {
+    const contador = document.getElementById('contadorVersion');
+    if (!contador) return;
+
+    let restante = segundos;
+    contador.textContent = restante;
+
+    if (contadorRedireccionVersion !== null) {
+        clearInterval(contadorRedireccionVersion);
+    }
+
+    contadorRedireccionVersion = setInterval(() => {
+        restante -= 1;
+        contador.textContent = restante;
+
+        if (restante <= 0) {
+            clearInterval(contadorRedireccionVersion);
+            contadorRedireccionVersion = null;
+            irANuevaVersion();
+        }
+    }, 1000);
 }
 
 /* ==========================================================================
    INICIALIZACIÓN Y CARGA DE DATOS
    ========================================================================== */
 window.onload = async () => {
+    iniciarContadorVersion();
     const fechaInput = document.getElementById('fechaEtiqueta');
     if (fechaInput) fechaInput.value = new Date().toISOString().split('T')[0];
 

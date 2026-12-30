@@ -904,9 +904,14 @@ button:disabled { opacity: 0.42; cursor: not-allowed; transform: none; box-shado
     text-decoration: underline;
 }
 
-.version-close-btn {
-    width: 100%;
-    margin-top: 0;
+.version-countdown {
+    margin: 0 0 14px !important;
+    font-weight: 600;
+}
+
+.version-countdown strong {
+    color: var(--primary);
+    font-size: 1.1rem;
 }
 
 /* ZPL Modal */

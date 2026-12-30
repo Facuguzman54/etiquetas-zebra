@@ -14,7 +14,6 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
 <!-- ===== SIDEBAR HISTORIAL ===== -->
 <div id="sidebar" class="sidebar">
     <div class="sidebar-header">
@@ -36,7 +35,7 @@
             <span class="top-bar-title">GENERADOR DE ETIQUETAS ZEBRA</span>
         </div>
         <div class="top-bar-right">
-            <a class="top-link" href="https://zebra-v7.vercel.app/" target="_blank" rel="noopener noreferrer">
+            <a class="top-link" href="https://zebra-v7.vercel.app/">
                 ✨ NUEVA VERSIÓN
             </a>
             <button class="top-btn" id="theme-toggle" onclick="toggleDarkMode()" title="Cambiar tema">
@@ -429,13 +428,15 @@
         <div class="version-notice-icon" aria-hidden="true">🚀</div>
         <h2 id="versionNoticeTitle">Nueva versión disponible</h2>
         <p>Esta versión pronto dejará de estar disponible. Ya podés utilizar el nuevo Generador Zebra - Arcor v7.0.</p>
-        <a class="version-link" href="https://zebra-v7.vercel.app/" target="_blank" rel="noopener noreferrer">
+        <p class="version-countdown" aria-live="polite">
+            Serás redirigido en <strong id="contadorVersion">5</strong> segundos.
+        </p>
+        <a class="version-link" href="https://zebra-v7.vercel.app/" onclick="irANuevaVersion(); return false;">
             IR A LA NUEVA VERSIÓN
         </a>
         <a class="bug-report-link" href="https://docs.google.com/forms/d/e/1FAIpQLSe9L_Vuhs7ejqidT6iLdSFUJiRtv2oxnzgypOcqzHIun0i9aw/viewform?usp=dialog" target="_blank" rel="noopener noreferrer">
             Reportar un bug de la nueva versión
         </a>
-        <button class="btn-cancelar version-close-btn" onclick="cerrarModalVersion()">CONTINUAR EN ESTA VERSIÓN</button>
     </div>
 </div>
 
